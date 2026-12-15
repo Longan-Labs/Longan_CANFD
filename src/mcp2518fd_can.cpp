@@ -2297,10 +2297,10 @@ byte mcp2518fd::mcpDigitalRead(const byte pin) {
     // Update data
     switch (pin) {
         case GPIO_PIN_0:
-        state = (GPIO_PIN_STATE)iocon.bF.GPIO0;
+        state = (GPIO_PIN_STATE)iocon.bF.GpioInput0;
         break;
         case GPIO_PIN_1:
-        state = (GPIO_PIN_STATE)iocon.bF.GPIO1;
+        state = (GPIO_PIN_STATE)iocon.bF.GpioInput1;
         break;
         default:
         return -1;
