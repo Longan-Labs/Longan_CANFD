@@ -1369,7 +1369,7 @@ bool flush) {
         i = txdNumBytes + 8;
 
         for (j = 0; j < n; j++) {
-            txBuffer[i + 8 + j] = 0;
+            txBuffer[i + j] = 0;
         }
     }
     spiTransferError = mcp2518fd_WriteByteArray(a, txBuffer, txdNumBytes + 8 + n);
@@ -1720,25 +1720,18 @@ int8_t mcp2518fd::mcp2518fd_LowPowerModeDisable() {
     return spiTransferError;
 }
 
-void mcp2518fd::mcp2518fd_TransmitMessageQueue(void) {
-    uint8_t attempts = MAX_TXQUEUE_ATTEMPTS;
-    CAN_ERROR_STATE errorFlags;
-    uint8_t tec, rec;
-
-    // Check if FIFO is not full
-    do {
-        mcp2518fd_TransmitChannelEventGet(APP_TX_FIFO, &txFlags);
-        if (attempts == 0) {
-            Nop(); Nop();
-            mcp2518fd_ErrorCountStateGet(&tec, &rec, &errorFlags);
-            return;
+byte mcp2518fd::mcp2518fd_TransmitMessageQueue(void) {
+    for (uint8_t attempt = 0; attempt < MAX_TXQUEUE_ATTEMPTS; ++attempt) {
+        if (mcp2518fd_TransmitChannelEventGet(APP_TX_FIFO, &txFlags) != 0)
+            return CAN_FAILTX;
+        if (txFlags & CAN_TX_FIFO_NOT_FULL_EVENT) {
+            const uint8_t n = DRV_CANFDSPI_DlcToDataBytes((CAN_DLC)txObj.bF.ctrl.DLC);
+            // Successful enqueue does not establish that another node ACKed the frame.
+            return mcp2518fd_TransmitChannelLoad(APP_TX_FIFO, &txObj, txd, n, true) == 0
+                ? CAN_OK : CAN_FAILTX;
         }
-        attempts--;
-    } while (!(txFlags & CAN_TX_FIFO_NOT_FULL_EVENT));
-
-    // Load message and transmit
-    uint8_t n = DRV_CANFDSPI_DlcToDataBytes((CAN_DLC)txObj.bF.ctrl.DLC);
-    mcp2518fd_TransmitChannelLoad(APP_TX_FIFO, &txObj, txd, n, true);
+    }
+    return CAN_GETTXBFTIMEOUT;
 }
 
 /*********************************************************************************************************
@@ -1749,7 +1742,6 @@ byte mcp2518fd::mcp2518fd_sendMsg(const byte *buf, byte len, unsigned long id,
 byte ext, byte rtr, bool wait_sent) {
     uint8_t n;
     int i;
-    byte spiTransferError = 0;
     // Configure message data
     txObj.word[0] = 0;
     txObj.word[1] = 0;
@@ -1781,8 +1773,7 @@ byte ext, byte rtr, bool wait_sent) {
         txd[i] = buf[i];
     }
 
-    mcp2518fd_TransmitMessageQueue();
-    return spiTransferError;
+    return mcp2518fd_TransmitMessageQueue();
 }
 
 int8_t mcp2518fd::mcp2518fd_receiveMsg() {

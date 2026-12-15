@@ -44,7 +44,7 @@ void setup() {
 
     CAN.setMode(CAN_NORMAL_MODE);
 
-    // init can bus : arbitration bitrate = 500k, data bitrate = 1M
+    // init can bus : arbitration bitrate = 500k, data bitrate = 4M
     while (0 != CAN.begin(CAN_500K_4M));
     Serial.println("CAN init ok!");
 
@@ -61,8 +61,16 @@ void setup() {
 
 void loop() 
 {
-    // send data:  id = 0x00, standrad frame, data len = 64, stmp: data buf
-    CAN.sendMsgBuf(0x01, 0, CANFD::len2dlc(MAX_DATA_SIZE), stmp);
+    // CAN_OK means the controller accepted the frame into its transmit FIFO.
+    byte result = CAN.sendMsgBuf(0x01, 0, CANFD::len2dlc(MAX_DATA_SIZE), stmp);
+    if (result != CAN_OK) {
+        Serial.print("TX queue error ");
+        Serial.print(result);
+        Serial.print(", controller flags 0x");
+        Serial.println(CAN.checkError(), HEX);
+        delay(500);
+        return;
+    }
     delay(10);
 }
 
